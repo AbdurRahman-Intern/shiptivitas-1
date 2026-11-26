@@ -7,12 +7,13 @@ import './Board.css';
 export default class Board extends React.Component {
   constructor(props) {
     super(props);
-    const clients = this.getClients();
+ // every task starts in the backlog swimlane
+    const clients = this.getClients().map(client => ({ ...client, status: 'backlog' }));
     this.state = {
       clients: {
-        backlog: clients.filter(client => !client.status || client.status === 'backlog'),
-        inProgress: clients.filter(client => client.status && client.status === 'in-progress'),
-        complete: clients.filter(client => client.status && client.status === 'complete'),
+        backlog: clients,
+        inProgress: [],
+        complete: [],
       }
     }
     this.swimlanes = {
@@ -21,6 +22,49 @@ export default class Board extends React.Component {
       complete: React.createRef(),
     }
   }
+
+    componentDidMount() {
+    this.drake = Dragula([
+      this.swimlanes.backlog.current,
+      this.swimlanes.inProgress.current,
+      this.swimlanes.complete.current,
+    ]);
+    this.drake.on('drop', (el, target) => this.handleDrop(el, target));
+  }
+
+  componentWillUnmount() {
+    if (this.drake) {
+      this.drake.destroy();
+    }
+  }
+
+  handleDrop(el, target) {
+    const lanes = [
+      ['backlog', 'backlog'],
+      ['inProgress', 'in-progress'],
+      ['complete', 'complete'],
+    ];
+    const all = [].concat(
+      this.state.clients.backlog,
+      this.state.clients.inProgress,
+      this.state.clients.complete,
+    );
+    const byId = {};
+    all.forEach(client => { byId[client.id] = client; });
+
+    const next = {};
+    lanes.forEach(([key, status]) => {
+      const node = this.swimlanes[key].current;
+      next[key] = Array.from(node.querySelectorAll('.Card')).map(card => {
+        const client = byId[card.getAttribute('data-id')];
+        return { ...client, status };
+      });
+    });
+
+    this.drake.cancel(true);
+    this.setState({ clients: next });
+  }
+
   getClients() {
     return [
       ['1','Stark, White and Abbott','Cloned Optimal Architecture', 'in-progress'],
